@@ -1,0 +1,173 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Dice Collection</title>
+<style>
+  :root { --bg: #f4f4f2; --table: #ffffff; --line: #e2e2de; --ink: #222; --muted: #888; }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; background: var(--bg); color: var(--ink); font: 14px system-ui, sans-serif; }
+  body { display: flex; flex-direction: column; height: 100vh; }
+  main { flex: 1; min-height: 0; display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; padding: 0 12px 12px; }
+  /* makeshift header — to be redesigned */
+  header { display: flex; align-items: center; justify-content: space-between; gap: 24px; padding: 14px 18px 12px; }
+  header .brand { display: flex; align-items: baseline; gap: 12px; flex-wrap: wrap; }
+  header h1 { margin: 0; font-size: clamp(28px, 4.4vw, 54px); font-weight: 800; letter-spacing: .04em; line-height: 1; }
+  header .by { color: #999; font-size: 15px; }
+  header .by a { color: #444; }
+  header .about { max-width: 440px; margin: 0; color: #666; font-size: 13px; line-height: 1.45; text-align: right; }
+  header .about a { color: #444; }
+  section { background: var(--table); border: 1px solid var(--line); border-radius: 10px; display: flex; flex-direction: column; min-height: 0; overflow: hidden; }
+  h2 { margin: 0; padding: 14px 16px 12px; font-size: 18px; font-weight: 600; border-bottom: 1px solid var(--line); display: flex; justify-content: space-between; align-items: baseline; }
+  h2 small { font-size: 13px; color: var(--muted); font-weight: 400; }
+  .grid { flex: 1; overflow-y: auto; padding: 12px; display: grid; grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); gap: 10px; align-content: start; }
+  .tile { display: flex; flex-direction: column; align-items: center; text-decoration: none; color: inherit; border: 1px solid transparent; border-radius: 8px; padding: 6px 4px 8px; transition: background .15s, border-color .15s; }
+  .tile:hover { background: #f6f6f4; border-color: var(--line); }
+  .tile .img { width: 100%; aspect-ratio: 1; display: grid; place-items: center; }
+  .tile img { width: 100%; height: 100%; object-fit: contain; }
+  .tile .ph { width: 40%; aspect-ratio: 1; border-radius: 50%; border: 3px solid #e4e4e0; border-top-color: #b8b8b2; animation: spin 1s linear infinite; }
+  .tile .name { font-weight: 600; margin-top: 4px; text-align: center; }
+  .tile .meta { font-size: 12px; color: var(--muted); }
+  .empty { color: var(--muted); padding: 8px; grid-column: 1 / -1; }
+  .more { grid-column: 1 / -1; border-top: 1px solid var(--line); padding-top: 8px; }
+  .more summary { cursor: pointer; color: #555; padding: 6px 4px; user-select: none; }
+  .more summary small { color: var(--muted); margin-left: 4px; }
+  .subgrid {display: grid; grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); gap: 10px; padding-top: 8px; }
+  #rebuild { position: fixed; right: 16px; bottom: 14px; font: 12px system-ui; color: var(--muted); background: none; border: 0; cursor: pointer; text-decoration: underline; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  @media (max-width: 800px) { body { height: auto; } main { grid-template-columns: 1fr; } .grid { overflow: visible; } header { flex-direction: column; align-items: flex-start; } header .about { text-align: left; } }
+</style>
+<script type="importmap">
+{ "imports": {
+  "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
+  "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"
+} }
+</script>
+</head>
+<body>
+<header>
+  <div class="brand">
+    <h1>ALPHABETICAL DICE</h1>
+    <span class="by">by <a href="https://thomas-shapiro.github.io/" target="_blank" rel="noopener">Thomas Shapiro</a></span>
+  </div>
+  <p class="about">Polyhedral dice for the world's alphabets, numbers and more. Pick a die and roll it: here, every face comes up with exactly equal probability,
+    though as real-life objects most of these dice are not perfectly fair. All models are available for free on <a href="https://cults3d.com/en/users/Alphabetical_Dice/3d-models" target="_blank" rel="noopener">Cults3D</a>.</p>
+</header>
+<main id="main"></main>
+<button id="rebuild" title="Re-render all thumbnails (after changing an STL)">rebuild thumbnails</button>
+
+<script type="module">
+import * as THREE from 'three';
+import { UP, loadAnyDie } from './dielib.js';
+import { GROUPS, LETTER_SECTIONS, loadCatalogue } from './dice.js';
+
+// back on the gallery = the throw results of every die are forgotten (they only last while on a die's page)
+try { for (const k of Object.keys(sessionStorage)) if (k.startsWith('hist:')) sessionStorage.removeItem(k); } catch { }
+
+const DICE = await loadCatalogue();
+
+// ---------------------------------------------------------------- layout: three tables
+const tiles = new Map();
+function addTile(grid, d) {
+  const a = document.createElement('a');
+  a.className = 'tile'; a.href = 'roll.html?die=' + encodeURIComponent(d.id);
+  a.innerHTML = `<div class="img"><div class="ph"></div></div><div class="name"></div><div class="meta">&nbsp;</div>`;
+  a.querySelector('.name').textContent = d.name;
+  grid.appendChild(a); tiles.set(a, d);
+}
+for (const g of GROUPS) {
+  const list = DICE.filter(d => d.group === g.id && !d.hidden);
+  const sec = document.createElement('section');
+  sec.innerHTML = `<h2>${g.title}<small>${list.length}</small></h2><div class="grid"></div>`;
+  const grid = sec.querySelector('.grid');
+  if (!list.length) grid.innerHTML = '<div class="empty">No dice yet.</div>';
+  // number dice above 100 go under a "larger dice" spoiler (thumbnails are only made once it's opened)
+  const big = list.filter(d => d.n > 100);
+  for (const d of list) if (!(d.n > 100) && !d.sub) addTile(grid, d);
+  // expandable sections below the main dice (thumbnails are only made once opened)
+  const spoiler = (title, part) => {
+    if (!part.length) return;
+    const det = document.createElement('details');
+    det.className = 'more';
+    det.innerHTML = `<summary><span></span> <small>${part.length}</small></summary><div class="subgrid"></div>`;
+    det.querySelector('summary span').textContent = title;
+    grid.appendChild(det);
+    for (const d of part) addTile(det.querySelector('.subgrid'), d);
+  };
+  for (const [sub, title] of Object.entries(LETTER_SECTIONS)) spoiler(title, list.filter(d => d.sub === sub));
+  spoiler('larger dice', big);
+  document.getElementById('main').appendChild(sec);
+}
+
+// ---------------------------------------------------------------- thumbnails
+// Rendered once per die with a single off-screen renderer (scales to hundreds of dice),
+// only when a tile scrolls into view, then cached in the browser (Cache API).
+const SIZE = 320, CACHE = 'dice-thumbs-v9';
+const keyOf = d => `thumb/${d.id}?f=${encodeURIComponent(d.file)}&o=${d.outer}&i=${d.inner}` + (d.ver ? '&v=' + d.ver : '');   // bump a die's ver to re-render only its thumbnail
+
+let R3 = null;
+function renderer3() {
+  if (R3) return R3;
+  const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true });
+  renderer.setPixelRatio(1); renderer.setSize(SIZE, SIZE); renderer.setClearColor(0x000000, 0);
+  const scene = new THREE.Scene();
+  scene.add(new THREE.HemisphereLight(0xffffff, 0x50505a, 1.3));
+  const sun = new THREE.DirectionalLight(0xffffff, 2.2); sun.position.set(3, 6, 4); scene.add(sun);
+  const camera = new THREE.PerspectiveCamera(30, 1, 0.1, 50);
+  camera.position.set(0, 0.62, 0.78).normalize().multiplyScalar(4.3); camera.lookAt(0, 0, 0);
+  return (R3 = { renderer, scene, camera });
+}
+
+async function makeThumb(d) {
+  const { renderer, scene, camera } = renderer3();
+  const { die, object: mesh } = await loadAnyDie(d);
+  if (d.type === 'globe') mesh.rotation.set(0.35, -0.6, 0);
+  else mesh.quaternion.setFromUnitVectors(die.faces[0].n, UP).premultiply(new THREE.Quaternion().setFromAxisAngle(UP, 0.4));
+  scene.add(mesh);
+  renderer.render(scene, camera);
+  const blob = await new Promise(r => renderer.domElement.toBlob(r, 'image/png'));
+  scene.remove(mesh);
+  mesh.traverse(o => { if (o.isMesh) { o.geometry.dispose(); [].concat(o.material).forEach(m => { m.map?.dispose(); m.dispose(); }); } });
+  const meta = { faces: die.faces.length, anti: die.anti.filter(Boolean).length };
+  return { blob, meta };
+}
+
+async function getThumb(d) {
+  const cache = await caches.open(CACHE), key = keyOf(d);
+  const hit = await cache.match(key);
+  if (hit) return { blob: await hit.blob(), meta: JSON.parse(hit.headers.get('X-Meta') || '{}') };
+  const t = await makeThumb(d);
+  await cache.put(key, new Response(t.blob, { headers: { 'Content-Type': 'image/png', 'X-Meta': JSON.stringify(t.meta) } }));
+  return t;
+}
+
+const queue = []; let busy = false;
+async function pump() {
+  if (busy) return; busy = true;
+  while (queue.length) {
+    const a = queue.shift(), d = tiles.get(a);
+    try {
+      const { blob, meta } = await getThumb(d);
+      a.querySelector('.img').innerHTML = `<img alt="">`;
+      a.querySelector('img').src = URL.createObjectURL(blob);
+      a.querySelector('img').alt = d.name;
+      if (meta.faces) a.querySelector('.meta').textContent = `${meta.faces} faces`;
+    } catch (e) {
+      console.error(d.file, e);
+      a.querySelector('.img').innerHTML = '<span style="color:#c44">failed to load</span>';
+    }
+    await new Promise(r => setTimeout(r, 0));          // keep the page responsive between dice
+  }
+  busy = false;
+}
+const io = new IntersectionObserver(entries => {
+  for (const e of entries) if (e.isIntersecting) { io.unobserve(e.target); queue.push(e.target); }
+  pump();
+}, { rootMargin: '300px' });
+for (const a of tiles.keys()) io.observe(a);
+
+document.getElementById('rebuild').onclick = async () => { await caches.delete(CACHE); location.reload(); };
+</script>
+</body>
+</html>

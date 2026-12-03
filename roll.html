@@ -1,0 +1,437 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Dice Roller</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #fff; font: 14px system-ui, sans-serif; overflow: hidden; }
+  canvas { display: block; }
+  #name { position: absolute; top: 18px; left: 0; right: 0; text-align: center; color: #555; font-size: 17px; letter-spacing: .02em; pointer-events: none; }
+  /* throw history: right third of the screen */
+  #history { position: absolute; top: 80px; bottom: 80px; right: 24px; width: calc(33.3vw - 48px); display: flex; flex-direction: column; color: #555; }
+  #history[hidden] { display: none; }
+  #history .head { font-size: 13px; color: #999; margin-bottom: 8px; }
+  #history .head a { color: #bbb; margin-left: 8px; font-size: 12px; }
+  #history .head a:hover { color: #555; }
+  #histList { display: flex; flex-wrap: wrap; align-content: flex-start; gap: 6px; overflow-y: auto; }
+  /* flag emojis: Windows has no flag glyphs, so regional-indicator letters come from this font */
+  @font-face { font-family: 'Twemoji Country Flags'; unicode-range: U+1F1E6-1F1FF, U+1F3F4, U+E0062-E007F;
+    src: url('https://cdn.jsdelivr.net/npm/country-flag-emoji-polyfill@0.1.8/dist/TwemojiCountryFlags.woff2') format('woff2'); font-display: swap; }
+  #histList span { font-family: 'Twemoji Country Flags', system-ui, sans-serif; font-size: 17px; min-width: 22px; text-align: center; padding: 4px 9px; border: 1px solid #e2e2de; border-radius: 6px; background: #fff; }
+  #histList span.new { border-color: #999; animation: fadein .25s ease-out; }
+  @keyframes fadein { from { opacity: 0; } to { opacity: 1; } }
+  #histList span.red { color: #c8102e; }
+  #histList span.black { color: #161616; }
+  #variants { position: absolute; top: 44px; left: 0; right: 0; text-align: center; font-size: 13px; color: #aaa; }
+  #variants a { color: #999; text-decoration: none; padding: 0 4px; }
+  #variants a:hover { color: #333; }
+  #variants a.on { color: #333; border-bottom: 1px solid #999; }
+  #bar { position: absolute; bottom: 20px; left: 0; right: 0; display: flex; justify-content: center; gap: 10px; pointer-events: none; }
+  #bar button { pointer-events: auto; font: 13px system-ui, sans-serif; color: #444; background: rgba(255,255,255,.85); border: 1px solid #d4d4d0; border-radius: 6px; padding: 7px 14px; cursor: pointer; }
+  #bar button:hover { border-color: #999; color: #111; }
+  #bar button:disabled { opacity: .5; cursor: default; }
+  #bar kbd { font: inherit; color: #999; }
+</style>
+<script type="importmap">
+{ "imports": {
+  "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
+  "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"
+} }
+</script>
+</head>
+<body>
+<div id="name"></div>
+<div id="variants"></div>
+<div id="history" hidden>
+  <div class="head">results <a href="#" id="histClear">clear</a></div>
+  <div id="histList"></div>
+</div>
+<div id="bar">
+  <button id="back">all dice <kbd>(esc)</kbd></button>
+  <button id="throw" disabled>throw <kbd>(space)</kbd></button>
+</div>
+
+<script type="module">
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { UP, loadAnyDie, paintDie, paintFace, lowest as lowestOf } from './dielib.js';
+import { loadCatalogue } from './dice.js';
+
+const $ = id => document.getElementById(id);
+
+// ---------------------------------------------------------------- fair RNG
+// Exactly uniform integer in [0, n): 32-bit crypto randomness + rejection sampling,
+// so every outcome has probability exactly 1/n (no modulo bias, independent of geometry).
+const rbuf = new Uint32Array(1024); let rpos = rbuf.length;
+function u32() { if (rpos >= rbuf.length) { crypto.getRandomValues(rbuf); rpos = 0; } return rbuf[rpos++]; }
+function uniformInt(n) {
+  const limit = 4294967296 - (4294967296 % n);
+  let x; do { x = u32(); } while (x >= limit);
+  return x % n;
+}
+
+// ---------------------------------------------------------------- scene
+const renderer = new THREE.WebGLRenderer({ antialias: true });
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+renderer.setSize(innerWidth, innerHeight);
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+document.body.appendChild(renderer.domElement);
+
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0xffffff);
+const camera = new THREE.PerspectiveCamera(45, innerWidth / innerHeight, 0.1, 200);
+const CAM_HOME = new THREE.Vector3(0, 5.2, 5.6), TOP_DIST = 3.4;
+camera.position.copy(CAM_HOME);
+// the orbit centre is ALWAYS the centre of the die (set every frame below)
+const controls = new OrbitControls(camera, renderer.domElement);
+controls.enablePan = false;
+controls.minDistance = 1.8; controls.maxDistance = 20;
+controls.minPolarAngle = 0;   // allow the exact top view
+
+scene.add(new THREE.HemisphereLight(0xffffff, 0x404050, 1.2));
+const sun = new THREE.DirectionalLight(0xffffff, 2.2);
+sun.position.set(6, 14, 8); sun.castShadow = true;
+sun.shadow.mapSize.set(2048, 2048);
+Object.assign(sun.shadow.camera, { left: -10, right: 10, top: 10, bottom: -10, near: 1, far: 50 });
+sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.02;
+scene.add(sun);
+// no floor: the table is the plain white background; shadows only fall on the die itself
+
+addEventListener('resize', () => { camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); renderer.setSize(innerWidth, innerHeight); });
+
+// ---------------------------------------------------------------- die state
+const params = new URLSearchParams(location.search);
+const DICE = await loadCatalogue();
+const cfg = DICE.find(d => d.id === params.get('die')) || DICE[0];
+const restOnFace = cfg.mode === 'rest-on-face';   // outcome = the true face the die lands on (e.g. 2d6-in-one)
+let die = null, mesh = null, hlFace = -1;
+const lowest = q => lowestOf(die, q);
+
+function paint(hl) { hlFace = hl; paintDie(die, cfg); if (hl >= 0) paintFace(die, cfg, hl, 1); }
+
+async function loadDie() {
+  ({ die, object: mesh } = await loadAnyDie(cfg));
+  scene.add(mesh);
+  paint(-1);
+  mesh.quaternion.copy(restPose(0));
+  mesh.position.set(0, lowest(mesh.quaternion), 0);
+  $('throw').disabled = false;
+  loadValues();
+}
+
+// ---------------------------------------------------------------- face values + throw history
+// labels/<die id>.json (made by label_dice.py) gives every face's value by its outward normal.
+let values = null;                       // values[k] = what is written on outcome face k
+const valueTitle = {};                   // optional hover text per value (country names for flags)
+async function loadValues() {
+  if (restOnFace) return pipValues();
+  if (cfg.type === 'globe') {              // Equal Earth: every cell is a country -> its flag emoji
+    const flag = iso => String.fromCodePoint(...[...iso.toUpperCase()].map(ch => 0x1F1E6 + ch.charCodeAt(0) - 65));
+    values = die.faces.map(f => flag(f.iso));
+    die.faces.forEach((f, i) => valueTitle[values[i]] = f.name);
+    $('history').hidden = false; renderHistory();
+    return;
+  }
+  try {
+    const r = await fetch(`labels/${encodeURIComponent(cfg.labels || cfg.id)}.json`); if (!r.ok) return;
+    const lab = (await r.json()).faces;
+    // every face must match its own label entry (a value may repeat: the Devanagari model has क twice)
+    const idx = die.faces.map(f => {
+      let best = -2, bi = -1;
+      lab.forEach((L, i) => { const d = f.n.x * L.n[0] + f.n.y * L.n[1] + f.n.z * L.n[2]; if (d > best) { best = d; bi = i; } });
+      return best > 0.999 ? bi : -1;
+    });
+    if (idx.some(i => i < 0) || new Set(idx).size !== idx.length) { console.warn('labels do not match this model'); return; }
+    const v = idx.map(i => lab[i].v);
+    values = v;
+    $('history').hidden = false; renderHistory();
+    if (cfg.deal) showDealt();
+  } catch (e) { console.warn(e); }
+}
+
+// ---------------------------------------------------------------- deck mode (cards dealt without putting them back)
+// The cards already dealt (= the results so far) are left out of the draw and their faces go blank:
+// their texture coordinates are pinned to a plain corner of their own card, so no symbol shows.
+// The throw that deals a card still lands on it and shows it; it is blanked when the next throw starts.
+const remaining = () => { const used = new Set(history); return die.faces.map((_, i) => i).filter(i => !used.has(values[i])); };
+function showDealt() {
+  const uv = die.geo.attributes.uv; if (!uv) return;
+  die.uv0 ||= uv.array.slice();
+  const used = new Set(history), a = uv.array, a0 = die.uv0;
+  for (let t = 0; t < die.T; t++) {
+    const k = die.triFace[t], o = 6 * t;
+    if (!used.has(values[k])) { a.set(a0.subarray(o, o + 6), o); continue; }
+    const p = blankPoint(k);
+    for (let j = 0; j < 3; j++) { a[o + 2 * j] = p[0]; a[o + 2 * j + 1] = p[1]; }
+  }
+  uv.needsUpdate = true;
+  setThrowLabel();
+}
+const blankAt = [];
+function blankPoint(k) {           // a background point of face k's own card: near its corner, away from the print
+  if (blankAt[k]) return blankAt[k];
+  const a0 = die.uv0, pts = [];
+  for (const t of die.faceTris[k]) for (let j = 0; j < 3; j++) pts.push([a0[6 * t + 2 * j], a0[6 * t + 2 * j + 1]]);   // flat part only
+  const c = pts.reduce((s, p) => [s[0] + p[0] / pts.length, s[1] + p[1] / pts.length], [0, 0]);
+  const far = pts.reduce((b, p) => Math.hypot(p[0] - c[0], p[1] - c[1]) > Math.hypot(b[0] - c[0], b[1] - c[1]) ? p : b, c);
+  return blankAt[k] = [far[0] + (c[0] - far[0]) * 0.1, far[1] + (c[1] - far[1]) * 0.1];
+}
+function setThrowLabel() {
+  const empty = cfg.deal && values && !remaining().length;
+  $('throw').innerHTML = (empty ? 'reshuffle' : 'throw') + ' <kbd>(space)</kbd>';
+}
+function reshuffle() {
+  history = [];
+  try { sessionStorage.removeItem(histKey); } catch { }
+  renderHistory(); showDealt();
+}
+// rest-on-face dice with pips (2d6-in-one): the parts on top are two square frames + round pits;
+// each pit belongs to the frame it sits in -> value "a+b"
+function pipValues() {
+  const v = (die.topParts || []).map(parts => {
+    const rMax = Math.max(...parts.map(C => C.r));
+    const frames = parts.filter(C => C.r > 0.5 * rMax), pips = parts.filter(C => C.r <= 0.5 * rMax);
+    if (frames.length !== 2) return null;
+    const cnt = [0, 0];
+    for (const q of pips) {
+      const d = frames.map(F => F.pos.distanceTo(q.pos));
+      if (Math.min(...d) > frames[0].r * 1.2) return null;       // stray part: not inside either frame
+      cnt[d[0] <= d[1] ? 0 : 1]++;
+    }
+    if (cnt.some(c => c < 1 || c > 6)) return null;
+    cnt.sort((a, b) => a - b);
+    return cnt[0] + '+' + cnt[1];
+  });
+  if (!v.length || v.some(x => x === null)) { console.warn('could not read the pips', v); return; }
+  values = v;
+  $('history').hidden = false; renderHistory();
+}
+const histKey = 'hist:' + cfg.id;
+let history = [];
+try { history = JSON.parse(sessionStorage.getItem(histKey) || '[]'); } catch { history = []; }
+function renderHistory(fresh = false) {
+  const box = $('histList'); box.textContent = '';
+  history.forEach((v, i) => {
+    const s = document.createElement('span'); s.textContent = v;
+    if (valueTitle[v]) s.title = valueTitle[v];
+    if (/[♥♦]/.test(v)) s.classList.add('red'); else if (/[♠♣]/.test(v)) s.classList.add('black');   // playing cards
+    if (fresh && i === history.length - 1) s.classList.add('new');
+    box.append(s);
+  });
+  box.scrollTop = box.scrollHeight;
+}
+$('histClear').onclick = e => {
+  e.preventDefault(); history = [];
+  try { sessionStorage.removeItem(histKey); } catch { }
+  renderHistory();
+  if (cfg.deal && values) showDealt();           // clearing the results = a fresh deck
+};
+function recordThrow(k) {
+  if (!values) return;
+  history.push(values[k]);
+  try { sessionStorage.setItem(histKey, JSON.stringify(history)); } catch { }
+  renderHistory(true);
+}
+
+// resting orientation for outcome k: outcome face up (default), or outcome face down (rest-on-face dice)
+function restPose(k) {
+  return new THREE.Quaternion().setFromUnitVectors(die.faces[k].n, restOnFace ? UP.clone().negate() : UP);
+}
+
+// ---------------------------------------------------------------- trajectory
+// The outcome k is fixed first. The final pose puts face k's normal straight up and rests the die
+// on the plane parallel to face k (the opposite face if it exists, otherwise a "virtual" face through
+// the lowest corner/edge). The motion is then integrated BACKWARDS in time from that pose, so the
+// forward playback ends exactly there, no matter how wild the throw.
+function randUnit() { const v = new THREE.Vector3(); do { v.set(Math.random() * 2 - 1, Math.random() * 2 - 1, Math.random() * 2 - 1); } while (v.lengthSq() > 1 || v.lengthSq() < 1e-3); return v.normalize(); }
+
+function generateThrow(k) {
+  const rnd = Math.random, dt = 1 / 240, g = 38, r = die.rollR;
+  const Qf = restPose(k);
+  Qf.premultiply(new THREE.Quaternion().setFromAxisAngle(UP, rnd() * 2 * Math.PI));
+  const Pf = new THREE.Vector3((rnd() - 0.5) * 1.6, 0, (rnd() - 0.5) * 1.2 - 0.5);
+  // thrown in from the left or the right, angled slightly away from the viewer
+  let ang = (rnd() < 0.5 ? 0 : Math.PI) + (rnd() - 0.5) * 0.7;
+  ang += Math.cos(ang) > 0 ? -0.25 : 0.25;
+  const dirOf = a => new THREE.Vector3(Math.cos(a), 0, Math.sin(a));
+
+  const prof = [];                                          // forward-time profiles {v, w, b}
+  let b = 1.8 + rnd() * 1.2, vy = 1 + rnd() * 2, vh = 4.2 + rnd() * 2.2;
+  let w = randUnit().multiplyScalar(14 + rnd() * 10);
+  let bounces = 0; const e = 0.42;
+  for (;;) {
+    for (;;) {                                              // airborne arc
+      prof.push({ v: dirOf(ang).multiplyScalar(vh), w: w.clone(), b });
+      vy -= g * dt; b += vy * dt;
+      if (b <= 0) { b = 0; break; }
+    }
+    bounces++;
+    vy = -vy * e; vh *= 0.72; ang += (rnd() - 0.5) * 0.6;
+    const wr = new THREE.Vector3().crossVectors(UP, dirOf(ang)).multiplyScalar(vh / r);
+    w.multiplyScalar(0.35).add(wr.multiplyScalar(0.65)).add(randUnit().multiplyScalar(3));
+    if ((bounces >= 2 && vy < 2.2) || bounces >= 5) break;
+  }
+  // a little residual hop, then rolling with decaying speed
+  const nR = Math.round((0.9 + rnd() * 0.7) / dt), v0 = vh, vEnd = 0.45, wStart = w.clone(), curve = (rnd() - 0.5) * 0.8;
+  for (let i = 0; i < nR; i++) {
+    const s = i / nR, v = vEnd + (v0 - vEnd) * (1 - s) ** 2;
+    ang += curve * dt * (1 - s);
+    const dir = dirOf(ang);
+    const wroll = new THREE.Vector3().crossVectors(UP, dir).multiplyScalar(v / r);
+    wroll.y = wStart.y * (1 - s) ** 3;
+    const bl = Math.min(1, i * dt / 0.12);
+    const ww = wStart.clone().multiplyScalar(1 - bl).add(wroll.multiplyScalar(bl));
+    let hop = 0;
+    if (vy > 0) { const tt = i * dt, hh = vy * tt - g * tt * tt / 2; hop = hh > 0 ? hh : 0; }
+    prof.push({ v: dir.multiplyScalar(v), w: ww, b: hop });
+  }
+
+  // backward integration
+  const N = prof.length, Q = new Array(N + 1), px = new Float64Array(N + 1), pz = new Float64Array(N + 1);
+  Q[N] = Qf.clone(); px[N] = Pf.x; pz[N] = Pf.z;
+  const dq = new THREE.Quaternion(), ax = new THREE.Vector3();
+  for (let i = N - 1; i >= 0; i--) {
+    const wl = prof[i].w.length();
+    if (wl > 1e-9) { ax.copy(prof[i].w).divideScalar(wl); dq.setFromAxisAngle(ax, -wl * dt); } else dq.identity();
+    Q[i] = dq.clone().multiply(Q[i + 1]);
+    px[i] = px[i + 1] - prof[i].v.x * dt; pz[i] = pz[i + 1] - prof[i].v.z * dt;
+  }
+  const frames = [];
+  for (let i = 0; i <= N; i++) frames.push({ q: Q[i], p: new THREE.Vector3(px[i], lowest(Q[i]) + (i < N ? prof[i].b : 0), pz[i]) });
+
+  // final rock onto the resting plane: damped oscillation continuing the last roll
+  const wEnd = prof[N - 1].w.clone(); wEnd.y = 0;
+  const W = 2 * Math.PI * 3.2, kd = 7, A = wEnd.length() / W, rockAx = wEnd.lengthSq() > 1e-9 ? wEnd.normalize() : new THREE.Vector3(1, 0, 0);
+  const nRock = Math.round((2 * Math.PI / W) / dt);
+  for (let j = 1; j <= nRock; j++) {
+    const t = j * dt, th = A * Math.exp(-kd * t) * Math.sin(W * t);
+    const q = new THREE.Quaternion().setFromAxisAngle(rockAx, th).multiply(Qf);
+    frames.push({ q, p: new THREE.Vector3(Pf.x, lowest(q), Pf.z) });
+  }
+  frames.push({ q: Qf.clone(), p: new THREE.Vector3(Pf.x, lowest(Qf), Pf.z) });
+  return { frames, dt, k, Pf: frames[frames.length - 1].p.clone(), Qf };
+}
+
+// outcome read back from a pose: face pointing up (or down for rest-on-face dice)
+function outcomeOf(q) {
+  let best = -Infinity, bi = -1; const v = new THREE.Vector3(), sgn = restOnFace ? -1 : 1;
+  die.faces.forEach((f, i) => { v.copy(f.n).applyQuaternion(q); if (sgn * v.y > best) { best = sgn * v.y; bi = i; } });
+  return bi;
+}
+
+// ---------------------------------------------------------------- playback + camera
+let anim = null, camTween = null, pulseT = -1;
+function tweenCamTo(to, dur) { camTween = { from: camera.position.clone(), to, t: 0, dur }; }
+// Zoom onto the result in spherical coordinates around the die: only distance and elevation change,
+// the azimuth stays fixed, so the picture never rotates in 2D. It ends looking straight down
+// (elevation 1e-5 rad off vertical, i.e. parallel to the outcome face's normal to within 0.0006°).
+function tweenCamTop(center, dur) {
+  const s = new THREE.Spherical().setFromVector3(camera.position.clone().sub(center));
+  camTween = { sph: true, center: center.clone(), r0: s.radius, p0: s.phi, theta: s.theta, r1: TOP_DIST, p1: 1e-5, t: 0, dur };
+}
+
+function doThrow() {
+  if (!die) return;
+  pulseT = -1;
+  let k;
+  if (cfg.deal) {
+    // deck: each card still in the deck is equally likely (1/52, then 1/51, ...); dealt ones can't come up
+    if (!values) return;
+    const rem = remaining();
+    if (!rem.length) { reshuffle(); return; }
+    showDealt();
+    k = rem[uniformInt(rem.length)];
+  } else k = uniformInt(die.faces.length);          // the outcome is decided here, before any animation
+  anim = { ...generateThrow(k), t: 0 };
+  paint(-1);
+  tweenCamTo(CAM_HOME.clone(), 0.5);
+}
+function finishThrow() {
+  paint(anim.k);
+  recordThrow(anim.k);
+  if (cfg.deal) setThrowLabel();
+  if (outcomeOf(anim.Qf) !== anim.k) console.warn('outcome mismatch', anim.k, outcomeOf(anim.Qf));
+  // look straight down (parallel to the outcome face's normal) onto the die's centre
+  tweenCamTop(anim.Pf, 1.0);
+  pulseT = 0;
+  anim = null;
+}
+
+$('throw').onclick = e => { e.currentTarget.blur(); doThrow(); };
+$('back').onclick = () => { location.href = 'index.html'; };
+addEventListener('keydown', e => {
+  if (e.code === 'Space') { e.preventDefault(); doThrow(); }
+  else if (e.key === 'Escape') location.href = 'index.html';
+});
+
+const clock = new THREE.Clock();
+const ease = x => x < 0.5 ? 4 * x * x * x : 1 - (-2 * x + 2) ** 3 / 2;
+renderer.setAnimationLoop(() => {
+  const raw = clock.getDelta(), dtR = Math.min(raw, 0.05);
+  if (anim) {
+    anim.t += dtR;
+    const f = anim.t / anim.dt, F = anim.frames;
+    if (f >= F.length - 1) { mesh.position.copy(F[F.length - 1].p); mesh.quaternion.copy(F[F.length - 1].q); finishThrow(); }
+    else {
+      const i = Math.floor(f), a = f - i;
+      mesh.position.lerpVectors(F[i].p, F[i + 1].p, a);
+      mesh.quaternion.slerpQuaternions(F[i].q, F[i + 1].q, a);
+    }
+  }
+  if (pulseT >= 0 && hlFace >= 0) {        // gentle pulse of the outcome after landing
+    pulseT += dtR;
+    paintFace(die, cfg, hlFace, 0.65 + 0.35 * Math.cos(pulseT * 4));
+  }
+  if (camTween) {
+    camTween.t += raw;
+    const s = ease(Math.min(1, camTween.t / camTween.dur)), c = camTween;
+    if (c.sph) camera.position.setFromSphericalCoords(c.r0 + (c.r1 - c.r0) * s, c.p0 + (c.p1 - c.p0) * s, c.theta).add(c.center);
+    else camera.position.lerpVectors(c.from, c.to, s);
+    if (s >= 1) camTween = null;
+  }
+  if (mesh) controls.target.copy(mesh.position);
+  controls.update();
+  renderer.render(scene, camera);
+});
+
+// ---------------------------------------------------------------- dev hooks (console only)
+window.dieSkip = () => { if (anim) anim.t = 1e9; };
+window.dieDebug = () => ({ die, mesh, camera, scene, cfg, paint, values });
+window.dieFairness = (N = 3_600_000) => {
+  const n = die.faces.length, cnt = new Float64Array(n);
+  for (let i = 0; i < N; i++) cnt[uniformInt(n)]++;
+  const E = N / n; let chi = 0; for (const c of cnt) chi += (c - E) ** 2 / E;
+  return { draws: N, min: Math.min(...cnt), max: Math.max(...cnt), expected: E, chi2: chi, df: n - 1 };
+};
+window.dieSelfTest = (m = 200) => {
+  let bad = 0, minY = Infinity, maxStep = 0, frames = 0;
+  for (let j = 0; j < m; j++) {
+    const k = uniformInt(die.faces.length), th = generateThrow(k);
+    if (outcomeOf(th.Qf) !== k) bad++;
+    const F = th.frames; frames += F.length;
+    for (let i = 0; i < F.length; i++) {
+      minY = Math.min(minY, F[i].p.y - lowest(F[i].q));
+      if (i) maxStep = Math.max(maxStep, F[i].q.angleTo(F[i - 1].q));
+    }
+  }
+  return { faces: die.faces.length, throws: m, wrongOutcome: bad, minGapAboveFloor: minY, maxRotStepDeg: maxStep * 180 / Math.PI, avgSeconds: frames / m / 240 };
+};
+
+// ---------------------------------------------------------------- loading
+document.title = cfg.name;
+// other versions of the same die (e.g. Armenian d38 · d36, Georgian Mkhedruli · Nuskhuri)
+if (cfg.variants) for (const [i, v] of cfg.variants.entries()) {
+  if (i) $('variants').append(' · ');
+  const a = document.createElement('a');
+  a.href = 'roll.html?die=' + encodeURIComponent(v.id); a.textContent = v.label;
+  if (v.id === cfg.id) a.className = 'on';
+  $('variants').append(a);
+}
+$('name').textContent = cfg.name + ' …';
+loadDie().then(() => { $('name').textContent = cfg.name; })
+  .catch(err => { console.error(err); $('name').textContent = cfg.name + ' — could not load (run "node serve.js")'; });
+</script>
+</body>
+</html>
