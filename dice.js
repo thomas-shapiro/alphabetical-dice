@@ -84,7 +84,7 @@ const STATIC = [
     deal: true, labels: 'playing-cards', hidden: true },
   { id: '2d6-in-one', name: '2d6-in-one', group: 'misc', file: 'dice/2d6-in-one.stl', ...INVERTED_WHITE, mode: 'rest-on-face' },
   { id: 'passwordhedron', name: 'password-generator', group: 'misc', file: 'dice/passwordhedron.stl', ...STANDARD_BLACK },
-  { id: 'daxie-numerals', name: 'dàxiě-numerals', group: 'misc', file: 'dice/dàxiě-numerals.stl', outer: '#e8112d', inner: '#ffd21a', hl: '#ff8a8a' },
+  { id: 'daxie-numerals', name: 'dàxiě-numerals d66', group: 'misc', file: 'dice/dàxiě-numerals.stl', outer: '#e8112d', inner: '#ffd21a', hl: '#ff8a8a' },
 ];
 
 // full catalogue (static entries + letter dice found in the alphabet folder)
