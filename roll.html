@@ -18,7 +18,9 @@
   /* flag emojis: Windows has no flag glyphs, so regional-indicator letters come from this font */
   @font-face { font-family: 'Twemoji Country Flags'; unicode-range: U+1F1E6-1F1FF, U+1F3F4, U+E0062-E007F;
     src: url('https://cdn.jsdelivr.net/npm/country-flag-emoji-polyfill@0.1.8/dist/TwemojiCountryFlags.woff2') format('woff2'); font-display: swap; }
-  #histList span { font-family: 'Twemoji Country Flags', system-ui, sans-serif; font-size: 17px; min-width: 22px; text-align: center; padding: 4px 9px; border: 1px solid #e2e2de; border-radius: 6px; background: #fff; }
+  #histList span { font-family: 'Twemoji Country Flags', system-ui, sans-serif; font-size: 17px; min-width: 22px; text-align: center; padding: 4px 9px; border: 1px solid #e2e2de; border-radius: 0; background: #fff;
+    display: inline-flex; flex-direction: column; align-items: center; line-height: 1.25; }
+  #histList span .tl { font: 11px/1.2 system-ui, sans-serif; color: #9a9a9a; margin-top: 1px; white-space: nowrap; }
   #histList span.new { border-color: #999; animation: fadein .25s ease-out; }
   @keyframes fadein { from { opacity: 0; } to { opacity: 1; } }
   #histList span.red { color: #c8102e; }
@@ -28,7 +30,7 @@
   #variants a:hover { color: #333; }
   #variants a.on { color: #333; border-bottom: 1px solid #999; }
   #bar { position: absolute; bottom: 20px; left: 0; right: 0; display: flex; justify-content: center; gap: 10px; pointer-events: none; }
-  #bar button { pointer-events: auto; font: 13px system-ui, sans-serif; color: #444; background: rgba(255,255,255,.85); border: 1px solid #d4d4d0; border-radius: 6px; padding: 7px 14px; cursor: pointer; }
+  #bar button { pointer-events: auto; font: 13px system-ui, sans-serif; color: #444; background: rgba(255,255,255,.85); border: 1px solid #d4d4d0; border-radius: 0; padding: 7px 14px; cursor: pointer; }
   #bar button:hover { border-color: #999; color: #111; }
   #bar button:disabled { opacity: .5; cursor: default; }
   #bar kbd { font: inherit; color: #999; }
@@ -57,6 +59,7 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { UP, loadAnyDie, paintDie, paintFace, lowest as lowestOf } from './dielib.js';
 import { loadCatalogue } from './dice.js';
+import { translit } from './translit.js';
 
 const $ = id => document.getElementById(id);
 
@@ -215,6 +218,8 @@ function renderHistory(fresh = false) {
   const box = $('histList'); box.textContent = '';
   history.forEach((v, i) => {
     const s = document.createElement('span'); s.textContent = v;
+    const tl = translit(cfg, v);                     // Latin transliteration, small and grey under the letter
+    if (tl) { const t = document.createElement('small'); t.className = 'tl'; t.textContent = tl; s.append(t); }
     if (valueTitle[v]) s.title = valueTitle[v];
     if (/[♥♦]/.test(v)) s.classList.add('red'); else if (/[♠♣]/.test(v)) s.classList.add('black');   // playing cards
     if (fresh && i === history.length - 1) s.classList.add('new');
