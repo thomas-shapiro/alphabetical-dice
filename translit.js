@@ -46,6 +46,10 @@ def('korean', zip('ㄱㄴㄷㄹㅁㅂㅅㅇㅈㅊㅋㅌㅍㅎㅏㅑㅓㅕㅗㅛ�
 def('ol chiki', zip('ᱚᱛᱜᱝᱞᱟᱠᱡᱢᱣᱤᱥᱦᱧᱨᱩᱪᱫᱬᱭᱮᱯᱰᱱᱲᱳᱴᱵᱶᱷ', 'ɔ t g ŋ l a k j m w i s h ñ r u č d ṇ y e p ḍ n ṛ o ṭ b v h'));
 def("n'ko", zip('ߊߋߌߍߎߏߐߒߓߔߕߖߗߘߙߚߛߜߝߞߟߡߢߣߤߥߦ', 'a e i ɛ u o ɔ ŋ/n b p t j č d r rr s gb f k l m ñ n h w y'));
 def('neo-tifinagh', zip('ⴰⴱⴳⴵⴷⴹⴻⴼⴽⵀⵃⵄⵅⵇⵉⵊⵍⵎⵏⵓⵔⵕⵖⵙⵚⵛⵜⵝⵞⵟⵡⵢⵣⵥ', 'a b g j d ḍ e f k h ḥ ʕ x q i ž l m n u r ṛ ġ s ṣ š t ṯ č ṭ w y z ẓ'));
+const ADLAM = 'a d l m b s p ɓ r e f i o ɗ ƴ w n k y u j č h q g ñ t ŋ v x gb z kp š';         // Fula Latin spelling
+def('adlam', [...zip(run(0x1E900, 34), ADLAM), ...zip(run(0x1E922, 34), ADLAM)]);         // capital and small forms
+def('glagolitic', zip(run(0x2C00, 47),                                                     // Old Church Slavonic scholarly
+  'a b v g d e ž dz z i i i đ k l m n o p r s t u f x ō p št ts č š ŭ ĭ ě x yu ę ę yo yę ǫ yǫ f ü y a m'));
 
 // ---------------------------------------------------------------- Southeast Asian scripts (consonant sounds; h = aspirated)
 def('thai', zip('กขฃคฅฆงจฉชซฌญฎฏฐฑฒณดตถทธนบปผฝพฟภมยรลวศษสหฬอฮ',
