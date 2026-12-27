@@ -125,6 +125,8 @@ for (const g of GROUPS) {
 // Rendered once per die with a single off-screen renderer (scales to hundreds of dice),
 // only when a tile scrolls into view, then cached in the browser (Cache API).
 const SIZE = 320, CACHE = 'dice-thumbs-v9';
+// reloading the gallery (F5 / Ctrl+F5) re-renders every thumbnail; arriving from a link or "all dice" keeps them
+if (performance.getEntriesByType('navigation')[0]?.type === 'reload') await caches.delete(CACHE);
 const keyOf = d => `thumb/${d.id}?f=${encodeURIComponent(d.file)}&o=${d.outer}&i=${d.inner}` + (d.ver ? '&v=' + d.ver : '');   // bump a die's ver to re-render only its thumbnail
 
 let R3 = null;

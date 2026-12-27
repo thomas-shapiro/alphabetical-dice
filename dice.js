@@ -20,7 +20,7 @@ const STANDARD_BLACK = { outer: '#1b1b1b', inner: '#ffffff', hl: '#e3a21a' };   
 const INVERTED_WHITE = { outer: '#ffffff', inner: '#141414', hl: '#ffb000' };   // black inside, white outside
 
 // number dice from the dice_stl folder (every one verified: detected face count = n)
-const NUMBER = [4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30,
+const NUMBER = [4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30,
   31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49, 50, 51, 52, 53, 54, 55, 56, 57, 58, 59, 60,
   61, 62, 63, 64, 65, 66, 67, 68, 69, 70, 71, 72, 73, 74, 75, 76, 77, 78, 79, 80, 81, 82, 83, 84, 85, 86, 87, 88, 89, 90,
   91, 92, 93, 94, 95, 96, 97, 98, 99, 100, 119, 120, 121, 150, 200, 341, 365, 800, 1000];
@@ -73,12 +73,15 @@ function letterDie(id, name, file, alphabet) {
 
 const DEFAULT_VERSION = { armenian: 'd38', georgian: 'Mkhedruli' };
 const ROULETTE_VERSIONS = [{ id: 'roulette-d37', label: 'd37 (European)' }, { id: 'roulette-d38', label: 'd38 (American)' }];
+const D20_VERSIONS = [{ id: 'd20', label: 'catalan-like' }, { id: 'd20-icosahedron', label: 'icosahedron' }];
 const D6_VERSIONS = [{ id: 'd6', label: 'numbered' }, { id: 'd6-classic', label: 'classic' }];
 const CARD_VERSIONS = [{ id: 'playing-cards', label: 'standard' }, { id: 'playing-cards-deck', label: 'deck' }];
 
 const STATIC = [
-  ...NUMBER.map(n => ({ id: 'd' + n, name: 'd' + n, n, group: 'number', file: `stl/d${n}.stl`, ...INVERTED_WHITE, ...([6, 7, 10, 30].includes(n) ? { ver: 2 } : {}) })),   // v2: re-oriented numbers (d6 squares, d7 rectangles, d10 kites), d30 new dots
+  ...NUMBER.map(n => ({ id: 'd' + n, name: 'd' + n, n, group: 'number', file: `stl/d${n}.stl`, ...INVERTED_WHITE, ...([6, 7, 10, 30].includes(n) ? { ver: 2 } : [15, 16, 17, 18, 20, 21].includes(n) ? { ver: 3 } : {}) })),   // v2: re-oriented numbers (d6 squares, d7 rectangles, d10 kites), d30 new dots; v3: new octahedral Catalan-like shapes (d14-d21)
   // d6 has a second version with pips (dice/d6-classic.stl, made by make_d6_classic.py)
+  // d20 has the icosahedron as a second version (dice/d20-icosahedron.stl, the earlier d20)
+  { id: 'd20-icosahedron', name: 'd20', n: 20, group: 'number', file: 'dice/d20-icosahedron.stl', ...INVERTED_WHITE, variants: D20_VERSIONS, hidden: true },
   { id: 'd6-classic', name: 'd6', n: 6, group: 'number', file: 'dice/d6-classic.stl', ...INVERTED_WHITE, hlMode: 'engraving', variants: D6_VERSIONS, hidden: true },   // only the pips light up
   // miscellaneous dice, in display order
   { id: 'equal-earth', name: 'Equal Earth', group: 'misc', type: 'globe', file: 'dice/equal-earth/data/globe.json', root: 'dice/equal-earth/', outer: '#ffffff', inner: '#ffffff', hl: '#ffffff' },
@@ -100,6 +103,7 @@ const STATIC = [
 export async function loadCatalogue() {
   const dice = [...STATIC];
   dice.find(d => d.id === 'd6').variants = D6_VERSIONS;
+  dice.find(d => d.id === 'd20').variants = D20_VERSIONS;
   let files = [];
   try { files = await (await fetch('alpha/index.json')).json(); } catch { /* folder not served */ }
   const families = new Map();
