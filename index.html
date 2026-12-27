@@ -34,7 +34,6 @@
   .more summary { cursor: pointer; color: #555; padding: 6px 4px; user-select: none; }
   .more summary small { color: var(--muted); margin-left: 4px; }
   .subgrid {display: grid; grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); gap: 10px; padding-top: 8px; }
-  #rebuild { position: fixed; right: 16px; bottom: 14px; font: 12px system-ui; color: var(--muted); background: none; border: 0; cursor: pointer; text-decoration: underline; }
   @keyframes spin { to { transform: rotate(360deg); } }
   @media (max-width: 800px) { body { height: auto; } main { grid-template-columns: 1fr; } .grid { overflow: visible; } header { flex-direction: column; align-items: flex-start; } header .about { text-align: left; } }
 </style>
@@ -55,7 +54,6 @@
     though as real-life objects most of these dice are not perfectly fair. All models are available for free on <a href="https://cults3d.com/en/users/Alphabetical_Dice/3d-models" target="_blank" rel="noopener">Cults3D</a> and <a href="https://thomas-shapiro.github.io/equal-earth/" target="_blank" rel="noopener">Equal Earth</a>.</p>
 </header>
 <main id="main"></main>
-<button id="rebuild" title="Re-render all thumbnails (after changing an STL)">rebuild thumbnails</button>
 
 <script type="module">
 import * as THREE from 'three';
@@ -98,6 +96,29 @@ for (const g of GROUPS) {
   for (const [sub, title] of Object.entries(LETTER_SECTIONS)) spoiler(title, list.filter(d => d.sub === sub));
   spoiler('larger dice', big);
   document.getElementById('main').appendChild(sec);
+}
+
+// ---------------------------------------------------------------- keep the place when coming back from a die
+// On leaving the gallery, how far each table (and the page) is scrolled and which spoilers are open are saved
+// for this browser tab; coming back ("all dice") opens the same spoilers and scrolls to the same spot.
+{
+  const KEY = 'gallery-view';
+  const grids = () => [...document.querySelectorAll('section .grid')], dets = () => [...document.querySelectorAll('details.more')];
+  const save = () => {
+    try {
+      sessionStorage.setItem(KEY, JSON.stringify({ grid: grids().map(g => g.scrollTop), page: scrollY,
+        open: dets().map(d => d.open) }));
+    } catch { }
+  };
+  addEventListener('pagehide', save);
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') save(); });
+  let v = null;
+  try { v = JSON.parse(sessionStorage.getItem(KEY) || 'null'); } catch { }
+  if (v) {
+    dets().forEach((d, i) => { if (v.open?.[i]) d.open = true; });
+    const apply = () => { grids().forEach((g, i) => { g.scrollTop = v.grid?.[i] || 0; }); scrollTo(0, v.page || 0); };
+    apply(); requestAnimationFrame(apply);
+  }
 }
 
 // ---------------------------------------------------------------- thumbnails
@@ -180,7 +201,6 @@ const io = new IntersectionObserver(entries => {
 }, { rootMargin: '300px' });
 for (const a of tiles.keys()) io.observe(a);
 
-document.getElementById('rebuild').onclick = async () => { await caches.delete(CACHE); location.reload(); };
 </script>
 </body>
 </html>
