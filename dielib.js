@@ -103,6 +103,8 @@ function directionGrid(faces, G = 48) {
 // colours every triangle lying on the hull as "outer", and assigns triangles to face regions.
 // opts.minFace: a hull plane counts as an outcome face if its flat area >= minFace × the largest one
 // opts.mode: 'rest-on-face' -> outcome is the face the die lies on; its value is the symbol on top
+// opts.hlMode: 'engraving' -> only the engraved symbol of the outcome face lights up, not its flat plane
+//              'flat'      -> only the exactly flat part of the face (stops where a rounded edge begins)
 export function analyzeDie(pos, opts = {}) {
   const minFlat = opts.minFace ?? 0.1;
   const T = pos.length / 9;
@@ -206,6 +208,8 @@ export function analyzeDie(pos, opts = {}) {
     const f = faces[bi];
     let on = 1;
     for (let k = 0; k < 3 && on; k++) if (Math.abs(f.n.x * P[o+3*k] + f.n.y * P[o+3*k+1] + f.n.z * P[o+3*k+2] - f.d) > tol) on = 0;
+    // it must also face the face's way: slivers on the rim of a shallow dimple lie within the tolerance too
+    if (on && f.n.x * tn[3*t] + f.n.y * tn[3*t+1] + f.n.z * tn[3*t+2] < 0.99) on = 0;
     triTop[t] = on;
     triOuter[t] = on || triPlane[t] >= 0 ? 1 : 0;
     if (on) { const c = fc[bi], a = ta[t]; c.x += gx * a; c.y += gy * a; c.z += gz * a; c.w += a; }
@@ -231,7 +235,10 @@ export function analyzeDie(pos, opts = {}) {
   const rollR = faces.reduce((s, f) => s + f.d, 0) / faces.length;
   const die = { geo, faces, hv, triFace, triTop, triOuter, faceTris, anti, rollR, T };
   // what gets highlighted for outcome k: the face itself, or (rest-on-face) the symbol on top
-  die.hlTris = opts.mode === 'rest-on-face' ? topSymbolTris(die, P) : faceTris;
+  die.hlTris = opts.mode === 'rest-on-face' ? topSymbolTris(die, P)
+    : opts.hlMode === 'flat' ? faceTris.map((L, k) => L.filter(t => faces[k].n.x * tn[3*t] + faces[k].n.y * tn[3*t+1] + faces[k].n.z * tn[3*t+2] > 0.99999))
+    : opts.hlMode === 'engraving' ? faces.map((_, k) => { const o = []; for (let t = 0; t < T; t++) if (triFace[t] === k && !triOuter[t]) o.push(t); return o; })
+    : faceTris;
   return die;
 }
 
@@ -283,8 +290,10 @@ export const lin = hex => { const c = new THREE.Color(hex); return [c.r, c.g, c.
 export function paintDie(die, cfg) {
   if (die.paintAll) return die.paintAll(cfg);
   const c = die.geo.attributes.color.array, outer = lin(cfg.outer), inner = lin(cfg.inner);
+  const fo = die.faceCol?.map(lin);                  // per-face colours (roulette dice), else one outer colour
   for (let t = 0; t < die.T; t++) {
-    const col = die.triOuter[t] ? outer : inner;
+    // per-face colours: only the flat face gets its colour; rounded edges and engravings take the inner colour
+    const col = fo ? (die.flatTri[t] ? fo[die.triFace[t]] : inner) : die.triOuter[t] ? outer : inner;
     for (let k = 0; k < 3; k++) c.set(col, 9 * t + 3 * k);
   }
   die.geo.attributes.color.needsUpdate = true;
@@ -293,6 +302,7 @@ export function paintDie(die, cfg) {
 export function paintFace(die, cfg, face, s) {
   if (die.paintOne) return die.paintOne(cfg, face, s);
   const c = die.geo.attributes.color.array, o = lin(cfg.outer), i = lin(cfg.inner), b = lin(cfg.hl);
+  if (die.faceCol) { const f = lin(die.faceCol[face]); o.splice(0, 3, ...f); }
   const co = [0, 1, 2].map(j => o[j] + (b[j] - o[j]) * s), ci = [0, 1, 2].map(j => i[j] + (b[j] - i[j]) * s);
   for (const t of die.hlTris[face]) { const col = die.triOuter[t] ? co : ci; for (let k = 0; k < 3; k++) c.set(col, 9 * t + 3 * k); }
   die.geo.attributes.color.needsUpdate = true;
@@ -332,6 +342,20 @@ export async function loadAnyDie(cfg) {
     die.map = src.material.map;
   } else {
     die = analyzeDie(parseSTL(await fetchSTL(cfg.file)), cfg);
+  }
+  if (cfg.colours) {                                   // per-face colours, matched to the faces by outward normal
+    const lab = (await (await fetch(cfg.colours)).json()).faces;
+    // the flat part of each face: triangles on its plane AND facing exactly its way (a gently rounded edge
+    // stays within the plane tolerance for a while, but its normal turns away)
+    const P = die.geo.attributes.position.array, A = new THREE.Vector3(), B = new THREE.Vector3(), C = new THREE.Vector3();
+    die.flatTri = new Uint8Array(die.T);
+    for (let t = 0; t < die.T; t++) {
+      if (!die.triTop[t]) continue;
+      A.fromArray(P, 9 * t); B.fromArray(P, 9 * t + 3); C.fromArray(P, 9 * t + 6);
+      const nrm = B.sub(A).cross(C.sub(A)).normalize();
+      die.flatTri[t] = nrm.dot(die.faces[die.triFace[t]].n) > 0.99999 ? 1 : 0;
+    }
+    die.faceCol = die.faces.map(f => lab.reduce((b, L) => (f.n.x * L.n[0] + f.n.y * L.n[1] + f.n.z * L.n[2] > b.d ? { d: f.n.x * L.n[0] + f.n.y * L.n[1] + f.n.z * L.n[2], c: L.c } : b), { d: -2, c: cfg.outer }).c);
   }
   paintDie(die, cfg);
   const mesh = new THREE.Mesh(die.geo, dieMaterial(die.map));

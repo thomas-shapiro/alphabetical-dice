@@ -72,16 +72,25 @@ function letterDie(id, name, file, alphabet) {
 }
 
 const DEFAULT_VERSION = { armenian: 'd38', georgian: 'Mkhedruli' };
+const ROULETTE_VERSIONS = [{ id: 'roulette-d37', label: 'd37 (European)' }, { id: 'roulette-d38', label: 'd38 (American)' }];
+const D6_VERSIONS = [{ id: 'd6', label: 'numbered' }, { id: 'd6-classic', label: 'classic' }];
 const CARD_VERSIONS = [{ id: 'playing-cards', label: 'standard' }, { id: 'playing-cards-deck', label: 'deck' }];
 
 const STATIC = [
   ...NUMBER.map(n => ({ id: 'd' + n, name: 'd' + n, n, group: 'number', file: `stl/d${n}.stl`, ...INVERTED_WHITE, ...([6, 7, 10, 30].includes(n) ? { ver: 2 } : {}) })),   // v2: re-oriented numbers (d6 squares, d7 rectangles, d10 kites), d30 new dots
+  // d6 has a second version with pips (dice/d6-classic.stl, made by make_d6_classic.py)
+  { id: 'd6-classic', name: 'd6', n: 6, group: 'number', file: 'dice/d6-classic.stl', ...INVERTED_WHITE, hlMode: 'engraving', variants: D6_VERSIONS, hidden: true },   // only the pips light up
   // miscellaneous dice, in display order
   { id: 'equal-earth', name: 'Equal Earth', group: 'misc', type: 'globe', file: 'dice/equal-earth/data/globe.json', root: 'dice/equal-earth/', outer: '#ffffff', inner: '#ffffff', hl: '#ffffff' },
   // two versions: every throw 1/52 ("standard"), or dealt from a deck without putting cards back ("deck")
-  { id: 'playing-cards', name: 'playing-cards', group: 'misc', type: 'glb', file: 'dice/cards/d52_suits.glb', outer: '#ffffff', inner: '#ffffff', hl: '#ffc94d', variants: CARD_VERSIONS },
-  { id: 'playing-cards-deck', name: 'playing-cards', group: 'misc', type: 'glb', file: 'dice/cards/d52_suits.glb', outer: '#ffffff', inner: '#ffffff', hl: '#ffc94d', variants: CARD_VERSIONS,
-    deal: true, labels: 'playing-cards', hidden: true },
+  { id: 'playing-cards', name: 'playing-cards', group: 'misc', type: 'glb', file: 'dice/cards/d52_suits.glb', outer: '#ffffff', inner: '#ffffff', hl: '#ffc94d', hlMode: 'flat', variants: CARD_VERSIONS, disclaimer: 'cards' },
+  { id: 'playing-cards-deck', name: 'playing-cards', group: 'misc', type: 'glb', file: 'dice/cards/d52_suits.glb', outer: '#ffffff', inner: '#ffffff', hl: '#ffc94d', hlMode: 'flat', variants: CARD_VERSIONS,
+    deal: true, labels: 'playing-cards', hidden: true, disclaimer: 'cards' },
+  // roulette: red/black/green faces (per face, from labels/<id>.json), white engraved numbers in wheel order
+  { id: 'roulette-d37', name: 'roulette', group: 'misc', file: 'dice/roulette-d37.stl', outer: '#181818', inner: '#ffffff', hl: '#ffc94d',
+    colours: 'labels/roulette-d37.json', hlMode: 'engraving', variants: ROULETTE_VERSIONS, thumb: '0', ver: 4, disclaimer: 'roulette' },   // v3: 0 on a rhombus, thumbnail shows it
+  { id: 'roulette-d38', name: 'roulette', group: 'misc', file: 'dice/roulette-d38.stl', outer: '#181818', inner: '#ffffff', hl: '#ffc94d',
+    colours: 'labels/roulette-d38.json', hlMode: 'engraving', variants: ROULETTE_VERSIONS, hidden: true, disclaimer: 'roulette' },
   { id: '2d6-in-one', name: '2d6-in-one', group: 'misc', file: 'dice/2d6-in-one.stl', ...INVERTED_WHITE, mode: 'rest-on-face' },
   { id: 'passwordhedron', name: 'password-generator', group: 'misc', file: 'dice/passwordhedron.stl', ...STANDARD_BLACK },
   { id: 'daxie-numerals', name: 'dàxiě-numerals d66', group: 'misc', file: 'dice/dàxiě-numerals.stl', outer: '#e8112d', inner: '#ffd21a', hl: '#ff8a8a' },
@@ -90,6 +99,7 @@ const STATIC = [
 // full catalogue (static entries + letter dice found in the alphabet folder)
 export async function loadCatalogue() {
   const dice = [...STATIC];
+  dice.find(d => d.id === 'd6').variants = D6_VERSIONS;
   let files = [];
   try { files = await (await fetch('alpha/index.json')).json(); } catch { /* folder not served */ }
   const families = new Map();

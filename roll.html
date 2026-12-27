@@ -25,6 +25,12 @@
   @keyframes fadein { from { opacity: 0; } to { opacity: 1; } }
   #histList span.red { color: #c8102e; }
   #histList span.black { color: #161616; }
+  /* disclaimer (roulette, playing cards): left third, mirroring the results column */
+  #note { position: absolute; top: 80px; left: 24px; width: calc(33.3vw - 48px); max-width: 340px; color: #9a9a9a; font-size: 12px; line-height: 1.5; text-align: justify; hyphens: auto; }
+  #note[hidden] { display: none; }
+  #note .head { font-size: 13px; color: #999; margin-bottom: 8px; text-align: left; }
+  #note p { margin: 0; }
+  #note #about { margin-top: 22px; }
   #variants { position: absolute; top: 44px; left: 0; right: 0; text-align: center; font-size: 13px; color: #aaa; }
   #variants a { color: #999; text-decoration: none; padding: 0 4px; }
   #variants a:hover { color: #333; }
@@ -45,6 +51,7 @@
 <body>
 <div id="name"></div>
 <div id="variants"></div>
+<div id="note" hidden><div class="head">disclaimer</div><p id="disclaimer"></p><p id="about"></p></div>
 <div id="history" hidden>
   <div class="head">results <a href="#" id="histClear">clear</a></div>
   <div id="histList"></div>
@@ -109,6 +116,20 @@ const params = new URLSearchParams(location.search);
 const DICE = await loadCatalogue();
 const cfg = DICE.find(d => d.id === params.get('die')) || DICE[0];
 const restOnFace = cfg.mode === 'rest-on-face';   // outcome = the true face the die lands on (e.g. 2d6-in-one)
+// disclaimers for dice that resemble gambling games
+const DISCLAIMERS = {
+  roulette: 'The roulette dice are novelty and design objects, provided for entertainment and educational purposes only. They are not intended for, and should not be used in, gambling or any game played for money, goods or other stakes. This website does not offer, facilitate or promote gambling of any kind, and the virtual throws on this page have no monetary value.',
+  cards: 'The playing-cards die is a novelty and design object, provided for entertainment and educational purposes only. It is not intended for, and should not be used in, gambling or any game played for money, goods or other stakes. This website does not offer, facilitate or promote gambling of any kind, and the virtual throws on this page have no monetary value.',
+};
+const ABOUT = {
+  roulette: 'The European version (d37) has the numbers 1 to 36 in red and black and a single green zero, 0. The American version (d38) has two green zeros, 0 and 00.',
+  cards: 'In the standard version every throw is independent: each of the 52 cards has a 1/52 chance every time. The deck version works like dealing from a shuffled deck without putting cards back: a card that has come up is removed (its face goes blank), so each card still in the deck has a chance of 1 in the number of cards left (1/51 after the first throw, 1/50 after the second, and so on). When all 52 cards have been dealt, or the results are cleared, the deck is “reshuffled”.',
+};
+if (DISCLAIMERS[cfg.disclaimer]) {
+  $('disclaimer').textContent = DISCLAIMERS[cfg.disclaimer];
+  $('about').textContent = ABOUT[cfg.disclaimer];
+  $('note').hidden = false;
+}
 let die = null, mesh = null, hlFace = -1;
 const lowest = q => lowestOf(die, q);
 
@@ -128,6 +149,7 @@ async function loadDie() {
 // labels/<die id>.json (made by label_dice.py) gives every face's value by its outward normal.
 let values = null;                       // values[k] = what is written on outcome face k
 const valueTitle = {};                   // optional hover text per value (country names for flags)
+const valueColour = {};                  // optional colour per value (roulette red/black/green)
 async function loadValues() {
   if (restOnFace) return pipValues();
   if (cfg.type === 'globe') {              // Equal Earth: every cell is a country -> its flag emoji
@@ -148,6 +170,7 @@ async function loadValues() {
     });
     if (idx.some(i => i < 0) || new Set(idx).size !== idx.length) { console.warn('labels do not match this model'); return; }
     const v = idx.map(i => lab[i].v);
+    lab.forEach(L => { if (L.c) valueColour[L.v] = L.c; });      // roulette: result shown in its face colour
     values = v;
     $('history').hidden = false; renderHistory();
     if (cfg.deal) showDealt();
@@ -221,6 +244,7 @@ function renderHistory(fresh = false) {
     const tl = translit(cfg, v);                     // Latin transliteration, small and grey under the letter
     if (tl) { const t = document.createElement('small'); t.className = 'tl'; t.textContent = tl; s.append(t); }
     if (valueTitle[v]) s.title = valueTitle[v];
+    if (valueColour[v]) s.style.color = valueColour[v];
     if (/[♥♦]/.test(v)) s.classList.add('red'); else if (/[♠♣]/.test(v)) s.classList.add('black');   // playing cards
     if (fresh && i === history.length - 1) s.classList.add('new');
     box.append(s);

@@ -119,10 +119,23 @@ function renderer3() {
   return (R3 = { renderer, scene, camera });
 }
 
+// thumbnail turned to show one chosen face (d.thumb = its value in d.colours), upright and a little left of and above centre
+async function showFace(d, mesh, camera) {
+  const L = (await (await fetch(d.colours)).json()).faces.find(f => f.v === d.thumb);
+  const n = new THREE.Vector3(...L.n), u = new THREE.Vector3(...L.u), r = new THREE.Vector3().crossVectors(u, n);
+  const view = camera.position.clone().normalize();
+  const camUp = UP.clone().sub(view.clone().multiplyScalar(UP.dot(view))).normalize(), camR = new THREE.Vector3().crossVectors(camUp, view);
+  const tilt = new THREE.Quaternion().setFromAxisAngle(camUp, -0.22).multiply(new THREE.Quaternion().setFromAxisAngle(camR, -0.12));
+  const [V, U, R] = [view, camUp, camR].map(v => v.clone().applyQuaternion(tilt));
+  const from = new THREE.Matrix4().makeBasis(r, u, n), to = new THREE.Matrix4().makeBasis(R, U, V);
+  mesh.quaternion.setFromRotationMatrix(to.multiply(from.transpose()));
+}
+
 async function makeThumb(d) {
   const { renderer, scene, camera } = renderer3();
   const { die, object: mesh } = await loadAnyDie(d);
   if (d.type === 'globe') mesh.rotation.set(0.35, -0.6, 0);
+  else if (d.thumb) await showFace(d, mesh, camera);
   else mesh.quaternion.setFromUnitVectors(die.faces[0].n, UP).premultiply(new THREE.Quaternion().setFromAxisAngle(UP, 0.4));
   scene.add(mesh);
   renderer.render(scene, camera);
