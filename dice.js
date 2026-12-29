@@ -23,7 +23,7 @@ const INVERTED_WHITE = { outer: '#ffffff', inner: '#141414', hl: '#ffb000' };   
 const NUMBER = [4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30,
   31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49, 50, 51, 52, 53, 54, 55, 56, 57, 58, 59, 60,
   61, 62, 63, 64, 65, 66, 67, 68, 69, 70, 71, 72, 73, 74, 75, 76, 77, 78, 79, 80, 81, 82, 83, 84, 85, 86, 87, 88, 89, 90,
-  91, 92, 93, 94, 95, 96, 97, 98, 99, 100, 119, 120, 121, 150, 200, 341, 365, 800, 1000];
+  91, 92, 93, 94, 95, 96, 97, 98, 99, 100, 119, 120, 121, 150, 200, 341, 365, 1000];
 
 // letter dice colours, as on the Cults3D store pictures: [body, letters].
 // Keys: alphabet name, or "alphabet (version)" for one version of it.
@@ -46,6 +46,12 @@ const LETTER_COLOURS = {
   'thaana': ['#d83a40', GREEN],         'thai': ['#f03030', BLUE],            'tibetan': ['#e0251f', '#ffe81a'],
   'tocharian': ['#e02020', YELLOW],     'ugaritic': ['#3a3a3a', W],           'ukrainian': ['#f2dc2a', '#2a7ae0'],
   'yazidi': [YELLOW, W],
+  // added Dec 2026 (no store pictures yet)
+  'runic': ['#3b4a5a', '#e8d9a8'],      'ogham': ['#2e8b57', W],              'javanese': ['#8b5a2b', W],
+  'gothic': ['#7a1f2b', GOLD],          'old south arabian': ['#c2603a', W],
+  'gurmukhi': ['#ff8c1a', '#1f3f8f'],   'deseret': ['#efe6d2', '#6b4423'],
+  'gujarati': ['#f7c948', '#c0392b'],   'bengali': ['#006a4e', '#f42a41'],    'shavian': ['#ff6f61', W],
+  'telugu': ['#2a6fd6', '#ffd21a'],     'malayalam': ['#9b2d5c', W],          'cherokee': ['#c45a1c', W],
 };
 // fallback for new alphabets not listed above
 const PALETTE = ['#e8112d', '#ff6a00', '#00a651', '#0a6cff', '#8e2bff', '#ff1f8e', '#00a8c6', '#1f3fe0', '#d4145a', '#13b34a'];
@@ -65,16 +71,18 @@ function colourLetterDie(d, alphabet) {
 // scripts no longer in everyday use (historical, or kept for religious/liturgical use) get their own section
 const HISTORICAL = new Set(['aramaic', 'avestan', 'caucasian albanian', 'coptic', 'glagolitic', 'kharosthi', 'manichaean',
   'nabataean', 'old persian', 'parthian', 'phags-pa', 'phoenician', 'proto-sinaitic', 'samaritan', 'syriac', 'tocharian',
-  'ugaritic', 'yazidi']);
+  'ugaritic', 'yazidi', 'runic', 'ogham', 'gothic', 'old south arabian', 'deseret', 'shavian']);
 export const LETTER_SECTIONS = { historical: 'Historical and liturgical alphabets' };
 function letterDie(id, name, file, alphabet) {
   return { id, name, group: 'letter', sub: HISTORICAL.has(alphabet.toLowerCase()) ? 'historical' : null, file };
 }
 
-const DEFAULT_VERSION = { armenian: 'd38', georgian: 'Mkhedruli' };
+const DEFAULT_VERSION = { armenian: 'd38', georgian: 'Mkhedruli', runic: 'Elder Futhark' };
 const ROULETTE_VERSIONS = [{ id: 'roulette-d37', label: 'd37 (European)' }, { id: 'roulette-d38', label: 'd38 (American)' }];
 const D20_VERSIONS = [{ id: 'd20', label: 'catalan-like' }, { id: 'd20-icosahedron', label: 'icosahedron' }];
+const D120_VERSIONS = [{ id: 'd120', label: 'catalan-like' }, { id: 'd120-disdyakis', label: 'disdyakis triacontahedron' }];
 const D6_VERSIONS = [{ id: 'd6', label: 'numbered' }, { id: 'd6-classic', label: 'classic' }];
+const CALENDAR_VERSIONS = [{ id: 'calendar-d365', label: 'd365' }, { id: 'calendar-d366', label: 'd366 (leap year)' }];
 const CARD_VERSIONS = [{ id: 'playing-cards', label: 'standard' }, { id: 'playing-cards-deck', label: 'deck' }];
 
 const STATIC = [
@@ -82,6 +90,8 @@ const STATIC = [
   // d6 has a second version with pips (dice/d6-classic.stl, made by make_d6_classic.py)
   // d20 has the icosahedron as a second version (dice/d20-icosahedron.stl, the earlier d20)
   { id: 'd20-icosahedron', name: 'd20', n: 20, group: 'number', file: 'dice/d20-icosahedron.stl', ...INVERTED_WHITE, variants: D20_VERSIONS, hidden: true },
+  // d120 has the Catalan disdyakis triacontahedron as a second version (dice/d120-disdyakis.stl, made by make_die_oct.py)
+  { id: 'd120-disdyakis', name: 'd120', n: 120, group: 'number', file: 'dice/d120-disdyakis.stl', ...INVERTED_WHITE, variants: D120_VERSIONS, hidden: true },
   { id: 'd6-classic', name: 'd6', n: 6, group: 'number', file: 'dice/d6-classic.stl', ...INVERTED_WHITE, hlMode: 'engraving', variants: D6_VERSIONS, hidden: true },   // only the pips light up
   // miscellaneous dice, in display order
   { id: 'equal-earth', name: 'Equal Earth', group: 'misc', type: 'globe', file: 'dice/equal-earth/data/globe.json', root: 'dice/equal-earth/', outer: '#ffffff', inner: '#ffffff', hl: '#ffffff' },
@@ -97,6 +107,11 @@ const STATIC = [
   { id: '2d6-in-one', name: '2d6-in-one', group: 'misc', file: 'dice/2d6-in-one.stl', ...INVERTED_WHITE, mode: 'rest-on-face' },
   { id: 'passwordhedron', name: 'password-generator', group: 'misc', file: 'dice/passwordhedron.stl', ...STANDARD_BLACK },
   { id: 'daxie-numerals', name: 'dàxiě-numerals d66', group: 'misc', file: 'dice/dàxiě-numerals.stl', outer: '#e8112d', inner: '#ffd21a', hl: '#ff8a8a' },
+  // tarot d22, Major Arcana: public-domain card pictures on the faces (roulette_dice/tarot_die.py)
+  { id: 'tarot-rws', name: 'tarot', group: 'misc', type: 'glb', file: 'dice/tarot/tarot-rws.glb', outer: '#ffffff', inner: '#ffffff', hl: '#ffc94d', hlMode: 'flat' },
+  // calendar: one date per face (roulette_dice/calendar_die.py); d365 like the number d365, d366 with Feb. 29
+  { id: 'calendar-d365', name: 'calendar', group: 'misc', file: 'dice/calendar-d365.stl', ...INVERTED_WHITE, variants: CALENDAR_VERSIONS },
+  { id: 'calendar-d366', name: 'calendar', group: 'misc', file: 'dice/calendar-d366.stl', ...INVERTED_WHITE, variants: CALENDAR_VERSIONS, hidden: true },
 ];
 
 // full catalogue (static entries + letter dice found in the alphabet folder)
@@ -104,6 +119,7 @@ export async function loadCatalogue() {
   const dice = [...STATIC];
   dice.find(d => d.id === 'd6').variants = D6_VERSIONS;
   dice.find(d => d.id === 'd20').variants = D20_VERSIONS;
+  dice.find(d => d.id === 'd120').variants = D120_VERSIONS;
   let files = [];
   try { files = await (await fetch('alpha/index.json')).json(); } catch { /* folder not served */ }
   const families = new Map();

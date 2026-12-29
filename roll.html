@@ -7,6 +7,14 @@
 <style>
   html, body { margin: 0; height: 100%; background: #fff; font: 14px system-ui, sans-serif; overflow: hidden; }
   canvas { display: block; }
+  #native { position: absolute; top: 14px; left: 0; right: 0; text-align: center; color: #444; font: 900 34px/1.15 'Segoe UI Black', 'Segoe UI', system-ui, sans-serif; pointer-events: none; }
+  #native[hidden] { display: none; }
+  #native img { height: 46px; vertical-align: middle; }
+  body.has-native #name { top: 64px; }
+  body.has-native #variants { top: 88px; }
+  /* native name = the English name (English die): only the big one */
+  body.native-only #name { visibility: hidden; }
+  body.native-only #variants { top: 66px; }
   #name { position: absolute; top: 18px; left: 0; right: 0; text-align: center; color: #555; font-size: 17px; letter-spacing: .02em; pointer-events: none; }
   /* throw history: right third of the screen */
   #history { position: absolute; top: 80px; bottom: 80px; right: 24px; width: calc(33.3vw - 48px); display: flex; flex-direction: column; color: #555; }
@@ -49,6 +57,7 @@
 </script>
 </head>
 <body>
+<div id="native" dir="auto" hidden></div>
 <div id="name"></div>
 <div id="variants"></div>
 <div id="note" hidden><div class="head">disclaimer</div><p id="disclaimer"></p><p id="about"></p></div>
@@ -67,6 +76,7 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { UP, loadAnyDie, paintDie, paintFace, lowest as lowestOf } from './dielib.js';
 import { loadCatalogue } from './dice.js';
 import { translit } from './translit.js';
+import { nativeName } from './native_names.js';
 
 const $ = id => document.getElementById(id);
 
@@ -130,6 +140,15 @@ if (DISCLAIMERS[cfg.disclaimer]) {
   $('about').textContent = ABOUT[cfg.disclaimer];
   $('note').hidden = false;
 }
+// letter dice: the script's own name in its own letters, above the English name
+const native = cfg.group === 'letter' && nativeName(cfg.name, cfg.version);
+if (native) {
+  const el = $('native');
+  if (native.img) { const im = new Image(); im.src = native.img; im.alt = native.alt || ''; el.append(im); }
+  else el.textContent = native.text;
+  el.hidden = false; document.body.classList.add('has-native');
+  if (native.alt === cfg.name) document.body.classList.add('native-only');
+}
 let die = null, mesh = null, hlFace = -1;
 const lowest = q => lowestOf(die, q);
 
@@ -149,7 +168,8 @@ async function loadDie() {
 // labels/<die id>.json (made by label_dice.py) gives every face's value by its outward normal.
 let values = null;                       // values[k] = what is written on outcome face k
 const valueTitle = {};                   // optional hover text per value (country names for flags)
-const valueColour = {};                  // optional colour per value (roulette red/black/green)
+const valueColour = {};
+const valueSub = {};                     // optional small second line per value (tarot card names)                  // optional colour per value (roulette red/black/green)
 async function loadValues() {
   if (restOnFace) return pipValues();
   if (cfg.type === 'globe') {              // Equal Earth: every cell is a country -> its flag emoji
@@ -170,7 +190,7 @@ async function loadValues() {
     });
     if (idx.some(i => i < 0) || new Set(idx).size !== idx.length) { console.warn('labels do not match this model'); return; }
     const v = idx.map(i => lab[i].v);
-    lab.forEach(L => { if (L.c) valueColour[L.v] = L.c; });      // roulette: result shown in its face colour
+    lab.forEach(L => { if (L.c) valueColour[L.v] = L.c; if (L.s) valueSub[L.v] = L.s; });      // roulette: result shown in its face colour
     values = v;
     $('history').hidden = false; renderHistory();
     if (cfg.deal) showDealt();
@@ -241,7 +261,7 @@ function renderHistory(fresh = false) {
   const box = $('histList'); box.textContent = '';
   history.forEach((v, i) => {
     const s = document.createElement('span'); s.textContent = v;
-    const tl = translit(cfg, v);                     // Latin transliteration, small and grey under the letter
+    const tl = translit(cfg, v) || valueSub[v];                     // Latin transliteration, small and grey under the letter
     if (tl) { const t = document.createElement('small'); t.className = 'tl'; t.textContent = tl; s.append(t); }
     if (valueTitle[v]) s.title = valueTitle[v];
     if (valueColour[v]) s.style.color = valueColour[v];

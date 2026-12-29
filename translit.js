@@ -79,6 +79,32 @@ const KANA = 'a i u e o ka ki ku ke ko sa shi su se so ta chi tsu te to na ni nu
 def('hiragana', zip('あいうえおかきくけこさしすせそたちつてとなにぬねのはひふへほまみむめもやゆよらりるれろわゐゑをん', KANA));
 def('katakana', zip('アイウエオカキクケコサシスセソタチツテトナニヌネノハヒフヘホマミムメモヤユヨラリルレロワヰヱヲン', KANA));
 
+// ---------------------------------------------------------------- added Dec 2026
+def('runic', zip('ᚠᚢᚦᚨᚱᚲᚷᚹᚺᚾᛁᛃᛇᛈᛉᛊᛏᛒᛖᛗᛚᛜᛞᛟ', 'f u þ a r k g w h n i y ï p z s t b e m l ŋ d o'));   // Elder Futhark
+def('runic', zip('ᚬᚴᚼᛅᛋᛘᛦ', 'ą/o k h a s m ʀ'));                                       // Younger Futhark (long-branch), the rest as above
+def('ogham', zip(run(0x1681, 20), 'b l f/v s n h d t c q m g ŋ z r a o u e i'));
+def('gothic', zip(run(0x10330, 27), 'a b g d e q z h þ i k l m n y u p 90 r s t w f x ƕ o 900'));   // two letters are numerals only
+def('old south arabian', zip(run(0x10A60, 29), 'h l ḥ m q w š r b t ś k n x ṣ s f ʔ ʕ ḍ g d ġ ṭ z ḏ y ṯ ẓ'));
+def('deseret', zip(run(0x10400, 38), 'ī ē ā ô ō ū i e a o u ů ai au w y h p b t d č j k g f v þ ð s z š ž r l m n ŋ'));
+def('shavian', zip(run(0x10450, 48), 'p t k f þ s š č y ŋ b d g v ð z ž j w h l m i e a ə o ů au ā r n ī ē ai u ō ū oi ô ār ôr ēr ûr ər īr iə yū'));
+def('javanese', zip('ꦲꦤꦕꦫꦏꦢꦠꦱꦮꦭꦥꦝꦗꦪꦚꦩꦒꦧꦛꦔ', 'ha na ca ra ka da ta sa wa la pa ḍa ja ya ña ma ga ba ṭa ṅa'));
+def('cherokee', zip(run(0x13A0, 85), 'a e i o u v ga ka ge gi go gu gv ha he hi ho hu hv la le li lo lu lv ma me mi mo mu na hna nah ne ni no nu nv qua que qui quo quu quv sa s se si so su sv da ta de te di ti do du dv dla tla tle tli tlo tlu tlv tsa tse tsi tso tsu tsv wa we wi wo wu wv ya ye yi yo yu yv'));
+def('gurmukhi', zip('ੳਅੲਸਹ', 'u a i sa ha'));
+def('gurmukhi', zip('ਕਖਗਘਙਚਛਜਝਞਟਠਡਢਣਤਥਦਧਨਪਫਬਭਮ', INDIC_C));
+def('gurmukhi', zip('ਯਰਲਵੜ', 'ya ra la va ṛa'));
+def('bengali', zip('অআইঈউঊঋএঐওঔ', 'a ā i ī u ū ṛ e ai o au'));
+def('bengali', zip('কখগঘঙচছজঝঞটঠডঢণতথদধনপফবভম', INDIC_C));
+def('bengali', zip('যরলশষসহ\u09dc\u09dd\u09df', 'ya ra la śa ṣa sa ha ṛa ṛha ẏa'));
+def('gujarati', zip('અઆઇઈઉઊઋએઐઓઔ', 'a ā i ī u ū ṛ e ai o au'));
+def('gujarati', zip('કખગઘઙચછજઝઞટઠડઢણતથદધનપફબભમ', INDIC_C));
+def('gujarati', zip('યરલવશષસહળ', 'ya ra la va śa ṣa sa ha ḷa'));
+def('telugu', zip('అఆఇఈఉఊఋౠఎఏఐఒఓఔ', 'a ā i ī u ū ṛ ṝ e ē ai o ō au'));
+def('telugu', zip('కఖగఘఙచఛజఝఞటఠడఢణతథదధనపఫబభమ', INDIC_C));
+def('telugu', zip('యరలవశషసహళఱ', 'ya ra la va śa ṣa sa ha ḷa ṟa'));
+def('malayalam', zip('അആഇഈഉഊഋഎഏഐഒഓഔ', 'a ā i ī u ū ṛ e ē ai o ō au'));
+def('malayalam', zip('കഖഗഘങചഛജഝഞടഠഡഢണതഥദധനപഫബഭമ', INDIC_C));
+def('malayalam', zip('യരലവശഷസഹളഴറ', 'ya ra la va śa ṣa sa ha ḷa ḻa ṟa'));
+
 // ---------------------------------------------------------------- Ge'ez: syllables = consonant + vowel order (ä u i a e ə o, 8th = ʷa)
 const GEEZ_ROWS = { 0x1200: 'h', 0x1208: 'l', 0x1210: 'ḥ', 0x1218: 'm', 0x1220: 'ś', 0x1228: 'r', 0x1230: 's', 0x1238: 'š', 0x1240: 'q', 0x1248: 'qʷ',
   0x1260: 'b', 0x1268: 'v', 0x1270: 't', 0x1278: 'č', 0x1280: 'ḫ', 0x1288: 'ḫʷ', 0x1290: 'n', 0x1298: 'ñ', 0x12A0: 'ʔ', 0x12A8: 'k', 0x12B0: 'kʷ',
